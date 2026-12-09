@@ -1,0 +1,7 @@
+{
+  "bundle": "t002_ark_full_filters_mgfr_egfr",
+  "source_file": "ARKprog.sas",
+  "source_blob_sha": "f76541a5e9807481035c4cba3f170378e1e305ee",
+  "source_commit": "247c1c6b22cf1b5dacafb0d7dbd6ee91ababa908",
+  "notes": "ARKprog.sas unmodified apart from the libname (assigned in autoexec.sas over an 8-row sample of arkinput.csv, 2 rows removed by the program's own filters, and sumcreat.csv) and the two PRINTTO paths made relative."
+}

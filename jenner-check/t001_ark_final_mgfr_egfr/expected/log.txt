@@ -1,0 +1,473 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          /* no ODS graphics files for the per-participant PROC MIXED fits */
+5          ods graphics off;
+NOTE: ODS Graphics is OFF.
+6
+7          /* sample rows from arkinput_final.csv and sumcreat.csv, standing in for the mydata library */
+8          libname mydata '.';
+NOTE: Library MYDATA assigned path=..
+9
+10         data mydata.ARKinput_final;
+11         	infile datalines;
+12         	length sex $6 country $2;
+13         	input idno sex $ age height weight creat t1_iohexol t2_iohexol t3_iohexol t4_iohexol ioh_weight t1 t2 t3 t4 country $ cystatin;
+14         	datalines;
+21         ;
+22         run;
+NOTE: DATA MYDATA.ARKINPUT_FINAL
+
+NOTE: Processing inline DATALINES (6 lines)
+
+NOTE: The data set MYDATA.ARKINPUT_FINAL has 6 observations and 17 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+23
+24         data mydata.sumcreat;
+25         	length country $2 sex $6;
+26         	input country $ sex $ popcreat_n popcreat_mean popcreat_median popcreat_mean_mg_dL popcreat_median_mg_dL;
+27         	datalines;
+34         ;
+35         run;
+NOTE: DATA MYDATA.SUMCREAT
+
+NOTE: Processing inline DATALINES (6 lines)
+
+NOTE: The data set MYDATA.SUMCREAT has 6 observations and 7 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+36
+37         **************************************************************************
+38           Study ID       : ARK GSK-CKD study
+39           Program name   : ARKprog.sas
+40           Description    : derive iGFR results from iohexol measurements alongside
+41         				   eGFR estimates
+42         				   The program accompanies
+43           Input          : ARKinput.sas7bdat
+44           Output         : ARKoutput.sas7bdat
+45         **************************************************************************;
+46
+47         *change the below filepath to point to the data files that you have downloaded onto your drive;
+48         *libname mydata is assigned in autoexec.sas;
+49
+50         *Read in iohexol concentration data from Uganda, Malawi and South Africa from drive;
+51         data ARKinput;
+52         	set mydata.ARKinput_final;
+53         run;
+NOTE: DATA WORK.ARKINPUT
+
+
+NOTE: There were 6 observations read from the data set MYDATA.ARKINPUT_FINAL.
+NOTE: The data set WORK.ARKINPUT has 6 observations and 17 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+54
+55         *sort dataset by country and sex;
+56         proc sort data=ARKinput out=fitcurve_;
+57         	by country sex;
+58         run;
+NOTE: PROC SORT data=WORK.ARKINPUT
+
+NOTE: There were 6 observations read from the data set WORK.ARKINPUT.
+NOTE: The data set WORK.FITCURVE_ has 6 observations and 17 variables.
+NOTE: PROC SORT statement used.
+59
+60         *import population creatinine values needen in FAS equations;
+61         data fitcurve;
+62         	merge fitcurve_
+63         		  mydata.sumcreat;
+64         	by country sex;
+65         run;
+NOTE: DATA WORK.FITCURVE
+
+
+NOTE: There were 6 observations read from the data set WORK.FITCURVE_.
+NOTE: There were 6 observations read from the data set MYDATA.SUMCREAT.
+NOTE: The data set WORK.FITCURVE has 6 observations and 22 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+66         proc sort data=fitcurve;by idno;run;
+NOTE: PROC SORT data=WORK.FITCURVE
+
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: The data set WORK.FITCURVE has 6 observations and 22 variables.
+NOTE: PROC SORT statement used.
+67
+68         *expand dataset into 'long' format: one row per measurement per person;
+69         data long;
+70         	set fitcurve(in=a keep=idno t1_iohexol t1 rename=(t1_iohexol=conc t1=time))
+71         		fitcurve(in=b keep=idno t2_iohexol t2 rename=(t2_iohexol=conc t2=time))
+72         		fitcurve(in=c keep=idno t3_iohexol t3 rename=(t3_iohexol=conc t3=time))
+73         		fitcurve(in=d keep=idno t4_iohexol t4 rename=(t4_iohexol=conc t4=time));
+74         	if a then timepoint = 1;
+75         	if b then timepoint = 2;
+76         	if c then timepoint = 3;
+77         	if d then timepoint = 4;
+78         run;
+NOTE: DATA WORK.LONG
+
+
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: The data set WORK.LONG has 24 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.02 seconds
+  cpu   0.02 seconds
+79
+80         *sort dataset by participant id and measurement time point;
+81         proc sort data=long;
+82         	by idno time;
+83         run;
+NOTE: PROC SORT data=WORK.LONG
+
+NOTE: There were 24 observations read from the data set WORK.LONG.
+NOTE: The data set WORK.LONG has 24 observations and 4 variables.
+NOTE: PROC SORT statement used.
+84
+85         *only measurements from time points 2 (2hrs), 3 (3hrs) and 4 (4hrs) are used in the analysis;
+86         data final;
+87         	set long;
+88         	*remove the first measurements from the dataset;
+89         	if timepoint ne 1;
+90
+91         	*log transform all iohexol concentration measurements;
+92         	logy = log(conc);
+93         run;
+NOTE: DATA WORK.FINAL
+
+
+NOTE: There were 24 observations read from the data set WORK.LONG.
+NOTE: The data set WORK.FINAL has 18 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+94
+95         *If needed, direct SAS output and log to external files in designated output folder;
+96         *change the below filepaths to point to a folder on your drive;
+97         PROC PRINTTO log="logoutput.txt" new;
+98         RUN;
+127
+128        *combine estimates of intercept and slope on sigle line and exponentiate to;
+129        *get constant and rate parameter for the exponential curve;
+130        data combine_exp;
+131        	merge	sols(in=a where=(effect="Intercept") keep=idno effect estimate rename=(estimate=lconst))
+132        			sols(in=b where=(effect="time") 	 keep=idno effect estimate rename=(estimate=lrate ));
+133        	by idno;
+134        	drop effect;
+135        	expconst = exp(lconst);
+136        	exprate  = exp(lrate );
+137        run;
+NOTE: DATA WORK.COMBINE_EXP
+
+
+NOTE: There were 6 observations read from the data set WORK.SOLS.
+      WHERE effect='Intercept';
+NOTE: There were 6 observations read from the data set WORK.SOLS.
+      WHERE effect='time';
+NOTE: The data set WORK.COMBINE_EXP has 6 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+138
+139        proc sort data=fitcurve; by idno; run;
+NOTE: PROC SORT data=WORK.FITCURVE
+
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: The data set WORK.FITCURVE has 6 observations and 22 variables.
+NOTE: PROC SORT statement used.
+140
+141        *append exponential curve and R-squared onto original dataset;
+142        data broad;
+143        	merge	fitcurve
+144        			rsquared_exp
+145        			combine_exp;
+146        	by idno;
+147        	r = sqrt(rsquared_exp);
+148        run;
+NOTE: DATA WORK.BROAD
+
+
+NOTE: There were 6 observations read from the data set WORK.FITCURVE.
+NOTE: There were 6 observations read from the data set WORK.RSQUARED_EXP.
+NOTE: There were 6 observations read from the data set WORK.COMBINE_EXP.
+NOTE: The data set WORK.BROAD has 6 observations and 28 variables.
+NOTE: DATA elapsed:
+  wall  0.01 seconds
+  cpu   0.01 seconds
+149
+150        data mGFR;
+151        	set broad;
+152
+153        	*calculate volume of iohexol injected. This is done by converting the weight of the syringe
+154        	*content (in grams) to mL by multiplying by the specific gravity for iohexol, 1.406;
+155        	ml_injected = (ioh_weight/1.406);
+156
+157        	*calculate total dose (in mg) of iohexol administered.
+158        	*The iohexol solution injected contains 755 mg of iohexol per mL;
+159        	dose = 755*ml_injected;
+160
+161        	*calculate the volume of distribution, Vd;
+162        	Vd 	 = dose / expconst;
+163
+164        	*calculate the slope-intercept GFR;
+165        	SI_GFR = -lrate*Vd*1000;
+166
+167        	*calculate body surface area using the Haycock formula;
+168        	BSA = 0.024265*(weight**0.5378)*height**0.3964;
+169
+170        	*calculate BSA corrected SI_GFR;
+171        	SI_GFR_BSA = SI_GFR*(1.73/BSA);
+172
+173        	*calculate the Brochner-Mortensen GFR from the BSA corrected SI_GFR;
+174        	GFR_BM = 0.990778*SI_GFR_BSA-0.001218*(SI_GFR_BSA**2);
+175
+176        	** Define 2 sensitivity analysis subsets from the full dataset based on,
+177        	* (1) an r value of at least 0.985, (2) a volume of distribution in the normal range;
+178        	sens_anal1 = (r>=0.985);
+179        	sens_anal2 = (sex = "Male" AND (13<=vd<=20)) OR (sex = "Female" AND (11<=vd<=17));
+180        run;
+NOTE: DATA WORK.MGFR
+
+
+NOTE: There were 6 observations read from the data set WORK.BROAD.
+NOTE: The data set WORK.MGFR has 6 observations and 37 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+181
+182        proc sort data=mGFR; by country idno; run;
+NOTE: PROC SORT data=WORK.MGFR
+
+NOTE: There were 6 observations read from the data set WORK.MGFR.
+NOTE: The data set WORK.MGFR has 6 observations and 37 variables.
+NOTE: PROC SORT statement used.
+183
+184        data eGFR1;
+185        	set mGFR;
+186
+187        	*convert creatinine measured in umol/L to mg/dL;
+188        	creat_mg_dL = creat*0.0113;
+189
+190        	*derive MDRD eGFR estimates;
+191        	sexfactor = (sex EQ "Female")*0.742+(sex NE "Female")*1;
+192        	eGFR_MDRD 		= 175*creat_mg_dL**(-1.154)*age**(-0.203)*sexfactor;
+193
+194        	*apply ethnicity factor of 1.212 ;
+195        	eGFR_MDRD_ethn  = 175*creat_mg_dL**(-1.154)*age**(-0.203)*sexfactor*1.212;
+196
+197        	*derive the creatinine-based 2009 and 2021 CKD-EPI eGFR estimates;
+198        	if sex="Female" then do;
+199        		CKD_EPI_2009   = 141*min(creat/61.9,1)**(-0.329)*max(creat/61.9,1)**(-1.209)*0.9930**age*1.018;
+200        		CKD_EPI_2021   = 142*min(creat/61.9,1)**(-0.241)*max(creat/61.9,1)**(-1.200)*0.9938**age*1.012;
+201        	end;
+202        	if sex="Male" then do;
+203        		CKD_EPI_2009   = 141*min(creat/79.6,1)**(-0.411)*max(creat/79.6,1)**(-1.209)*0.9930**age;
+204        		CKD_EPI_2021   = 142*min(creat/79.6,1)**(-0.302)*max(creat/79.6,1)**(-1.200)*0.9938**age;
+205        	end;
+206
+207        	*apply ethnicity factor to the CKD-EPI 2009 eGFR estimates;
+208        	CKD_EPI_2009_ethn = CKD_EPI_2009*1.159;
+209
+210        	* derive Cockcroft-Gault eGFR estimates with and without BSA correction;
+211        	CG_eGFR = (140-age)*weight* (1.04*(sex EQ "Female") + 1.23*(sex NE "Female")) / creat;
+212        	CGbsa_eGFR = CG_eGFR*(1.73/BSA);
+213
+214        	* derive Lund-Malmo eGFR estimates;
+215        	if sex eq "Female" then do;
+216        		if creat  < 150 then X = 2.50 + 0.0121*(150-creat);
+217        		if creat >= 150 then X = 2.50 - 0.9260*log(creat/150);
+218        	end;
+219        	if sex eq "Male" then do;
+220        		if creat  < 180 then X = 2.56 + 0.00968*(180-creat);
+221        		if creat >= 180 then X = 2.56 - 0.92600*log(creat/180);
+222        	end;
+223        	LM_eGFR = exp(X-0.0158*age+0.438*log(age));
+224        run;
+NOTE: DATA WORK.EGFR1
+
+
+NOTE: There were 6 observations read from the data set WORK.MGFR.
+NOTE: The data set WORK.EGFR1 has 6 observations and 48 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+225
+226        Data eGFR2;
+227        	set eGFR1;
+228
+229        	*derive eGFR estimates from FAS equation;
+230        	Q = popcreat_median;
+231        	FAS = 107.3/(creat/Q);
+232        	if age>40 then FAS = FAS*(0.988**(age-40));
+233
+234        	*derive eGFR estimates from the CKD-EPI cystatin and cystatin-creatinine equations;
+235        	if cystatin ne . then do;
+236        		if 		cystatin <= 0.8 then do;
+237        			eGFR_cys 		= 133*((cystatin/0.8)**(-0.499))*0.996**age*(0.932*(sex EQ "Female")+(sex EQ "Male"));
+238        			if sex EQ "Female" then do;
+239        				if creat_mg_dL<=0.7 then do;
+240        					eGFR_cys_creat = 130.815*((creat_mg_dL/0.7)**(-0.248))*((cystatin/0.8)**(-0.375)) *0.995**age;
+241        				end;
+242        				if creat_mg_dL>0.7  then do;
+243        					eGFR_cys_creat = 130.815*((creat_mg_dL/0.7)**(-0.601))*((cystatin/0.8)**(-0.375)) *0.995**age;
+244        				end;
+245        			end;
+246        			if sex EQ "Male" then do;
+247        				if creat_mg_dL<=0.9 then do;
+248        					eGFR_cys_creat = 135*((creat_mg_dL/0.9)**(-0.207))*((cystatin/0.8)**(-0.375)) *0.995**age;
+249        				end;
+250        				if creat_mg_dL>0.9  then do;
+251        					eGFR_cys_creat = 135*((creat_mg_dL/0.9)**(-0.601))*((cystatin/0.8)**(-0.375)) *0.995**age;
+252        				end;
+253        			end;
+254        		end;
+255        		else if cystatin >  0.8 then do;
+256        			eGFR_cys 		= 133*((cystatin/0.8)**(-1.328))*0.996**age*(0.932*(sex EQ "Female")+(sex EQ "Male"));
+257        			if sex EQ "Female" then do;
+258        				if creat_mg_dL<=0.7 then do;
+259        					eGFR_cys_creat = 130.815*((creat_mg_dL/0.7)**(-0.248))*((cystatin/0.8)**(-0.711)) *0.995**age;
+260        				end;
+261        				if creat_mg_dL>0.7  then do;
+262        					eGFR_cys_creat = 130.815*((creat_mg_dL/0.7)**(-0.601))*((cystatin/0.8)**(-0.711)) *0.995**age;
+263        				end;
+264        			end;
+265        			if sex EQ "Male" then do;
+266        				if creat_mg_dL<=0.9 then do;
+267        					eGFR_cys_creat = 135*((creat_mg_dL/0.9)**(-0.207))*((cystatin/0.8)**(-0.711)) *0.995**age;
+268        				end;
+269        				if creat_mg_dL>0.9  then do;
+270        					eGFR_cys_creat = 135*((creat_mg_dL/0.9)**(-0.601))*((cystatin/0.8)**(-0.711)) *0.995**age;
+271        				end;
+272        			end;
+273        		end;
+274        	end;
+275
+276        	*derive eGFR estimates from the 2021 CKD-EPI cystatin-creatinine equation;
+277        	if cystatin ne . then do;
+278        		if 		cystatin <= 0.8 then do;
+279        			if sex EQ "Female" then do;
+280        				if creat_mg_dL<=0.7 then do;
+281        					eGFR_cys_creat_2021 = 130.005*((creat_mg_dL/0.7)**(-0.219))*((cystatin/0.8)**(-0.323)) *0.9961**age;
+282        				end;
+283        				if creat_mg_dL>0.7  then do;
+284        					eGFR_cys_creat_2021 = 130.005*((creat_mg_dL/0.7)**(-0.544))*((cystatin/0.8)**(-0.323)) *0.9961**age;
+285        				end;
+286        			end;
+287        			if sex EQ "Male" then do;
+288        				if creat_mg_dL<=0.9 then do;
+289        					eGFR_cys_creat_2021 = 135*((creat_mg_dL/0.9)**(-0.144))*((cystatin/0.8)**(-0.323)) *0.9961**age;
+290        				end;
+291        				if creat_mg_dL>0.9  then do;
+292        					eGFR_cys_creat_2021 = 135*((creat_mg_dL/0.9)**(-0.544))*((cystatin/0.8)**(-0.323)) *0.9961**age;
+293        				end;
+294        			end;
+295        		end;
+296        		else if cystatin >  0.8 then do;
+297        			if sex EQ "Female" then do;
+298        				if creat_mg_dL<=0.7 then do;
+299        					eGFR_cys_creat_2021 = 130.005*((creat_mg_dL/0.7)**(-0.219))*((cystatin/0.8)**(-0.778)) *0.9961**age;
+300        				end;
+301        				if creat_mg_dL>0.7  then do;
+302        					eGFR_cys_creat_2021 = 130.005*((creat_mg_dL/0.7)**(-0.544))*((cystatin/0.8)**(-0.778)) *0.9961**age;
+303        				end;
+304        			end;
+305        			if sex EQ "Male" then do;
+306        				if creat_mg_dL<=0.9 then do;
+307        					eGFR_cys_creat_2021 = 135*((creat_mg_dL/0.9)**(-0.144))*((cystatin/0.8)**(-0.778)) *0.9961**age;
+308        				end;
+309        				if creat_mg_dL>0.9  then do;
+310        					eGFR_cys_creat_2021 = 135*((creat_mg_dL/0.9)**(-0.544))*((cystatin/0.8)**(-0.778)) *0.9961**age;
+311        				end;
+312        			end;
+313        		end;
+314        	end;
+315        run;
+NOTE: DATA WORK.EGFR2
+
+
+NOTE: There were 6 observations read from the data set WORK.EGFR1.
+NOTE: The data set WORK.EGFR2 has 6 observations and 53 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+316
+317        Data eGFR3;
+318        	set eGFR2;
+319
+320        	*derive eGFR estimates from the new FAS equation;
+321        	*step 1: determine Q;
+322        	if age <= 25 then do;
+323        		if sex EQ "Female" then ln_Q = 3.080 + 0.177*age - 0.223*log(age) - (0.00596*(age**2)) + (0.0000686*(age**3));
+324        		if sex EQ "Male"   then ln_Q = 3.200 + 0.259*age - 0.543*log(age) - (0.00763*(age**2)) + (0.0000790*(age**3));
+325        		Q = exp(ln_Q);
+326        	end;
+327        	if age >  25 then do;
+328        		if sex EQ "Female" 	then Q = 62;
+329        		if sex EQ "Male" 	then Q = 80;
+330        	end;
+331
+332        	*step 2: evaluate FAS;
+333        	if age <= 40 then do;
+334        		if ((creat/Q)< 1) then FAS2021 = 107.3*((creat/Q)**-0.322);
+335        		if ((creat/Q)>=1) then FAS2021 = 107.3*((creat/Q)**-1.132);
+336        	end;
+337        	if age >  40 then do;
+338        		if ((creat/Q)< 1) then FAS2021 = 107.3 * ((creat/Q)**-0.322) * (0.990**(age-40));
+339        		if ((creat/Q)>=1) then FAS2021 = 107.3 * ((creat/Q)**-1.132) * (0.990**(age-40));
+340        	end;
+341        run;
+NOTE: DATA WORK.EGFR3
+
+
+NOTE: There were 6 observations read from the data set WORK.EGFR2.
+NOTE: The data set WORK.EGFR3 has 6 observations and 55 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+342
+343        *derive eGFR estimates from the ARK equations;
+344        data eGFR4;
+345        	set eGFR3;
+346        	BMI = weight/(height*height/10000);
+347
+348        	* ARK Model #1: separate BMI coefficient for women and men;
+349        	if sex="Female" then ARKM1 = 126.2797899*(creat_mg_dL/0.818730753)**(-0.3443)*0.993084**age*0.992498279**bmi;
+350        	if sex="Male" 	then ARKM1 = 126.2797899*min(creat_mg_dL/0.818730753,1)**(-0.3443)*max(creat_mg_dL/0.82,1)**(-0.5708)*0.993084**age*0.99911**bmi;
+351
+352        	* ARK Model #2: common BMI coefficient for women and men;
+353        	if sex="Female" then ARKM2 = 120.9769462*(creat_mg_dL/0.818730753)**(-0.3395)*0.993054**age*0.994117**bmi;
+354        	if sex="Male" 	then ARKM2 = 141.6557757*min(creat_mg_dL/0.818730753,1)**(-0.3395)*max(creat_mg_dL/0.82,1)**(-0.5585)*0.993054**age*0.994117**bmi;
+355
+356        	* ARK Model #3: without BMI;
+357        	if sex="Female" then ARKM3 = 102.7192974*(creat_mg_dL/0.818730753)**(-0.3393)*0.993094**age;
+358        	if sex="Male" 	then ARKM3 = 123.7174084*min(creat_mg_dL/0.818730753,1)**(-0.3393)*max(creat_mg_dL/0.82,1)**(-0.5742)*0.993094**age;
+359        run;
+NOTE: DATA WORK.EGFR4
+
+
+NOTE: There were 6 observations read from the data set WORK.EGFR3.
+NOTE: The data set WORK.EGFR4 has 6 observations and 59 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+360
+361        *output final dataset to drive;
+362        data mydata.ARKoutput;
+363        	set eGFR4;
+364        run;
+NOTE: DATA MYDATA.ARKOUTPUT
+
+
+NOTE: There were 6 observations read from the data set WORK.EGFR4.
+NOTE: The data set MYDATA.ARKOUTPUT has 6 observations and 59 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds

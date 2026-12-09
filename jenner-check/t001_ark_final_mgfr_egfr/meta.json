@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_ark_final_mgfr_egfr",
+  "source_file": "ARKprog_final.sas",
+  "source_blob_sha": "86ea1dcd9863ebeacbc2cf7987b7680331e425dd",
+  "source_commit": "247c1c6b22cf1b5dacafb0d7dbd6ee91ababa908",
+  "notes": "ARKprog_final.sas unmodified apart from the libname (assigned in autoexec.sas over a 6-row sample of arkinput_final.csv and sumcreat.csv) and the two PRINTTO paths made relative."
+}

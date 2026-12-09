@@ -1,0 +1,19 @@
+{
+  "_captured_at": "2026-12-09T09:32:27.663381Z",
+  "_captured_run_id": "r_f711ea1c64b748c3a608069cf291c2dd",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set WORK.MGFR has 6 observations and 37 variables.",
+    "NOTE: The data set WORK.EGFR4 has 6 observations and 59 variables.",
+    "NOTE: The data set MYDATA.ARKOUTPUT has 6 observations and 59 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
